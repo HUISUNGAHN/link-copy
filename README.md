@@ -19,8 +19,8 @@ YouTube 링크를 복사해 붙여넣으면 그 영상(또는 음성)을 받아 
 YouTube 링크를 넣으면 제목·썸네일 카드가 나오고, 영상(화질)·음성(음질)을 고른 뒤 **받기**를 누르면 PC의 링크 공유 앱이 그 옵션으로 열려 받는다 (`linkshare://download?url=…&type=video&res=1080`).
 브라우저만으로는 YouTube 영상을 직접 받을 수 없어서(YouTube 보호·CORS), 실제 다운로드는 PC 앱이 한다.
 
-- **링크 게시**: `https://huisungahn.github.io/link-copy/?url=<YouTube 링크>` 주소를 복사해 어디든 붙여넣으면, 누른 사람에게 같은 카드가 열린다
-- 페이지 아래의 "링크 공유로 보기"를 북마크바로 끌어다 놓으면, YouTube 영상 화면에서 눌러 바로 카드를 열 수 있다
+
+
 - 소스: `docs/index.html` (main에 올리면 `gh-pages` 브랜치로 자동 게시)
 
 ## 바로 받기 (만들어진 EXE)
