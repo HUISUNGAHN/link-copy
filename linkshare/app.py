@@ -20,20 +20,21 @@ from .ui.options_dialog import OptionsDialog
 SERVER_NAME = f"LinkShare_{getpass.getuser()}"
 
 
-def parse_args(argv: list[str]) -> tuple[str | None, bool]:
-    """(받을 링크, 트레이로 시작)"""
-    link, minimized = None, False
+def parse_args(argv: list[str]) -> tuple[str | None, bool, dict]:
+    """(받을 링크, 트레이로 시작, 웹 페이지에서 고른 옵션)"""
+    link, minimized, preset = None, False, {}
     for a in argv[1:]:
         if a == "--minimized":
             minimized = True
         elif a.lower().startswith(system.PROTOCOL + ":"):
             link = system.parse_protocol(a) or link
+            preset = system.parse_preset(a) or preset
         elif a.startswith("http"):
             link = urls.extract_url(a) or link
-    return link, minimized
+    return link, minimized, preset
 
 
-def send_to_running(link: str | None, minimized: bool) -> bool:
+def send_to_running(link: str | None, minimized: bool, preset: dict | None = None) -> bool:
     """이미 실행 중이면 링크를 넘기고 True"""
     sock = QLocalSocket()
     sock.connectToServer(SERVER_NAME)
@@ -45,7 +46,7 @@ def send_to_running(link: str | None, minimized: bool) -> bool:
             ctypes.windll.user32.AllowSetForegroundWindow(-1)
         except Exception:
             pass
-    sock.write(json.dumps({"url": link, "show": not minimized}).encode("utf-8"))
+    sock.write(json.dumps({"url": link, "show": not minimized, "preset": preset or {}}).encode("utf-8"))
     sock.flush()
     sock.waitForBytesWritten(1000)
     sock.disconnectFromServer()
@@ -124,13 +125,13 @@ class Controller(QObject):
 
     # ---- 옵션 창 ----
 
-    def open_options(self, link: str | None, from_clipboard: bool) -> None:
+    def open_options(self, link: str | None, from_clipboard: bool, preset: dict | None = None) -> None:
         if self._dialog is not None:
             self._dialog.raise_()
             self._dialog.activateWindow()
             return
         parent = self.window if self.window.isVisible() else None
-        d = OptionsDialog(self.settings, self.fetcher, link, from_clipboard, parent)
+        d = OptionsDialog(self.settings, self.fetcher, link, from_clipboard, parent, preset=preset)
         d.setWindowIcon(QIcon(icons.app_icon(256)))
         if parent is None:
             d.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
@@ -191,7 +192,8 @@ class Controller(QObject):
             if link:
                 if msg.get("show", True) and not self.window.isVisible():
                     pass  # 링크만 받을 때는 옵션 창만 띄운다
-                self.open_options(link, False)
+                preset = msg.get("preset") if isinstance(msg.get("preset"), dict) else {}
+                self.open_options(link, False, preset)
             elif msg.get("show", True):
                 self.show_window()
             sock.deleteLater()
@@ -295,7 +297,7 @@ class Controller(QObject):
 
 
 def main() -> int:
-    link, minimized = parse_args(sys.argv)
+    link, minimized, preset = parse_args(sys.argv)
     QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     app = QApplication(sys.argv)
     app.setApplicationName("링크 공유")
@@ -307,7 +309,7 @@ def main() -> int:
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("LinkShare.PC")
         except Exception:
             pass
-    if send_to_running(link, minimized):
+    if send_to_running(link, minimized, preset):
         return 0
     app.setQuitOnLastWindowClosed(False)
     theme.apply(app)
@@ -315,5 +317,5 @@ def main() -> int:
     ctl = Controller(app, minimized)
     app.aboutToQuit.connect(ctl.manager.shutdown)
     if link:
-        QTimer.singleShot(200, lambda: ctl.open_options(link, False))
+        QTimer.singleShot(200, lambda: ctl.open_options(link, False, preset))
     return app.exec()

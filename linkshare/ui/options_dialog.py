@@ -55,7 +55,8 @@ class ChoiceButton(QPushButton):
 
 
 class OptionsDialog(QDialog):
-    def __init__(self, settings, fetcher, url: str | None, from_clipboard: bool = False, parent=None):
+    def __init__(self, settings, fetcher, url: str | None, from_clipboard: bool = False, parent=None,
+                 preset: dict | None = None):
         super().__init__(parent)
         self.setWindowTitle("다운로드 옵션")
         self.setModal(True)
@@ -68,6 +69,11 @@ class OptionsDialog(QDialog):
         self._type = settings["last_media_type"] if remember else options.VIDEO
         self._res = int(settings["last_resolution"]) if remember else options.DEFAULT_RESOLUTION
         self._sr = int(settings["last_sample_rate"]) if remember else options.DEFAULT_SAMPLE_RATE
+        # 웹 페이지(링크 공유 페이지)에서 고른 옵션을 미리 골라 둔다
+        preset = preset or {}
+        self._type = preset.get("media_type", self._type)
+        self._res = int(preset.get("resolution", self._res))
+        self._sr = int(preset.get("sample_rate", self._sr))
 
         root = QVBoxLayout(self)
         root.setSizeConstraint(QLayout.SizeConstraint.SetFixedSize)  # 내용에 맞춰 창 크기 결정

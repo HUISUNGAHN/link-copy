@@ -57,6 +57,33 @@ def parse_protocol(arg: str) -> str | None:
     return rest if rest.startswith("http") else None
 
 
+def parse_preset(arg: str) -> dict:
+    """웹 페이지에서 고른 옵션: linkshare://download?url=…&type=video&res=1080 (또는 type=audio&sr=44100).
+    목록에 없는 값은 버린다. 옵션 창에 미리 골라 둘 뿐, 다운로드는 사용자가 누를 때 시작한다."""
+    from . import options
+
+    if not arg.lower().startswith(PROTOCOL + ":"):
+        return {}
+    q = parse_qs(urlparse(arg).query)
+    preset: dict = {}
+    t = (q.get("type") or [""])[0].lower()
+    if t in ("video", "audio"):
+        preset["media_type"] = options.VIDEO if t == "video" else options.AUDIO
+    try:
+        res = int((q.get("res") or ["0"])[0])
+        if res in options.RESOLUTIONS:
+            preset["resolution"] = res
+    except ValueError:
+        pass
+    try:
+        sr = int((q.get("sr") or ["0"])[0])
+        if sr in options.SAMPLE_RATES:
+            preset["sample_rate"] = sr
+    except ValueError:
+        pass
+    return preset
+
+
 def register_protocol() -> bool:
     """HKCU에 linkshare:// 처리기를 등록 (관리자 권한 필요 없음). 실행할 때마다 경로를 갱신한다."""
     if not paths.IS_WINDOWS:
