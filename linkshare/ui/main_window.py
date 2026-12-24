@@ -333,7 +333,8 @@ class MainWindow(QMainWindow):
         self.cards_box.setVisible(has_items)
         self.empty_filter.setVisible(has_items and visible == 0)
         self.banner.setVisible(self.manager.waiting_for_network)
-        self.guide_sub.setText(f"영상은 {self.settings.video_dir()}, 음성은 {self.settings.audio_dir()}에 저장돼요.")
+        v, a = self.settings.video_dir(), self.settings.audio_dir()
+        self.guide_sub.setText(f"받은 파일은 {v}에 저장돼요." if v == a else f"영상은 {v}, 음성은 {a}에 저장돼요.")
         self._update_counts(items)
         self._update_selection_ui()
 

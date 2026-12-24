@@ -10,18 +10,27 @@ YouTube 링크를 복사해 붙여넣으면 그 영상(또는 음성)을 받아 
 - 동시 4건, 창을 닫아도 트레이에서 계속 받기, Windows 시작 시 실행(선택), Wi-Fi·유선에서만 받기(선택)
 - 앱 안 플레이어, 다른 앱에서 열기, 폴더에서 보기
 - 다운로드 엔진 yt-dlp(nightly) 24시간마다 자동 업데이트, 설정에서 "지금 확인"
-- 저장 위치: `동영상\링크 공유`, `음악\링크 공유` (설정에서 변경)
+- 저장 위치: **다운로드** 폴더 (설정에서 영상·음성 폴더를 따로 바꿀 수 있음)
 
 ## 웹 페이지
 
-**https://huisungahn.github.io/link-copy/**
+**https://huisungahn.github.io/link-copy/** (같은 파일: `docs/index.html`, 내려받아 PC에서 열어도 됨)
 
-YouTube 링크를 넣으면 제목·썸네일 카드가 나오고, 영상(화질)·음성(음질)을 고른 뒤 **받기**를 누르면 PC의 링크 공유 앱이 그 옵션으로 열려 받는다 (`linkshare://download?url=…&type=video&res=1080`).
-브라우저만으로는 YouTube 영상을 직접 받을 수 없어서(YouTube 보호·CORS), 실제 다운로드는 PC 앱이 한다.
+1. YouTube 링크를 넣고 **받기** → 제목·썸네일 카드
+2. 영상 화질 / 음성 음질 고르고 카드의 **받기**
+3. 페이지가 PC의 링크 공유 앱에 **직접 연결**해 받기를 요청하고, 진행률·완료·실패를 페이지에서 보여 준다
+   - 앱이 꺼져 있으면 `linkshare://open`으로 트레이에서 조용히 켠 뒤 연결
+   - 처음 연결하는 페이지는 앱에 **"웹 페이지 연결"** 창이 뜬다 → **허용** (한 번만)
+   - Chrome·Edge가 "로컬 네트워크의 기기에 액세스"를 물으면 허용
+4. 받은 파일은 PC의 **다운로드** 폴더에 저장된다
 
+브라우저만으로는 YouTube 영상을 직접 받을 수 없어서(브라우저 보안·YouTube 보호), 실제 받기는 PC 앱이 한다.
 
+### 연결 방식 (앱 ↔ HTML)
 
-- 소스: `docs/index.html` (main에 올리면 `gh-pages` 브랜치로 자동 게시)
+- 앱이 `http://127.0.0.1:47321`(사용 중이면 47322, 47323)에 이 PC에서만 열리는 창구를 연다
+- `GET /api/hello` 연결 확인 · `POST /api/pair` 허용 요청(앱 창에서 사용자가 허용하면 토큰) · `POST /api/download` `{url, type: video|audio, res, sr, title}` · `GET /api/items` 진행 상황 · `POST /api/retry`·`/api/cancel` `{id}` · `GET /api/file/<id>` 받은 파일
+- 토큰 없이는 받기·목록을 거절하고, Host 헤더를 확인한다. 설정 → 웹 페이지 연결에서 끄거나 허용을 모두 해제할 수 있다
 
 ## 바로 받기 (만들어진 EXE)
 
@@ -77,7 +86,8 @@ linkshare/
 ├── engine.py         yt-dlp·FFmpeg·Deno 위치, 버전·업데이트
 ├── proc.py           콘솔 창 없이 yt-dlp 실행
 ├── net.py            연결 종류 확인, 썸네일·미리보기 제목 (HTTPS만)
-├── system.py         linkshare:// 등록·웹 페이지 옵션(type/res/sr) 해석, 북마크 설치 페이지, 시작 시 실행, Ctrl+Alt+Y
+├── system.py         linkshare:// 등록·웹 페이지 옵션(type/res/sr) 해석
+├── webapi.py         웹 페이지 연결 창구 (127.0.0.1, 허용 토큰), 북마크 설치 페이지, 시작 시 실행, Ctrl+Alt+Y
 └── ui/               메인 창, 항목 카드, 옵션 창, 설정, 플레이어, 테마(밝은/어두운)
 ```
 

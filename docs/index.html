@@ -137,6 +137,27 @@
     display: inline-block; color: #F1ECDF; text-decoration: none; cursor: grab;
     border: 1px dashed #5A6570; border-radius: 999px; padding: 3px 11px; margin: 0 2px;
   }
+
+  .conn { display: flex; align-items: center; gap: 8px; width: 100%; max-width: 420px; margin: -8px 0 16px;
+          font-size: 12.5px; color: #A9A597; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #5A6570; flex: none; }
+  .conn.on .dot { background: #7FB38A; }
+  .conn.off .dot { background: #D98B7E; }
+  .conn button { margin-left: auto; font-size: 12px; padding: 4px 10px; }
+  .bar { height: 6px; background: #DCD2B9; border-radius: 3px; overflow: hidden; margin-top: 10px; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--seal); transition: width .4s; }
+  .mine { width: 100%; max-width: 420px; margin-top: 22px; }
+  .mine h2 { color: #A9A597; font-size: 13px; font-weight: 500; margin: 0 0 10px; }
+  .mitem { display: flex; gap: 12px; align-items: center; background: #2C3742; border: 1px solid #3B4651;
+           border-radius: 8px; padding: 10px; margin-bottom: 8px; color: #F1ECDF; }
+  .mitem img { width: 72px; height: 40px; object-fit: cover; border-radius: 4px; background: #3B4651; flex: none; }
+  .mitem .t { font-family: 'Noto Serif KR', serif; font-size: 14px; line-height: 1.35; overflow: hidden;
+              display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .mitem .s { font-size: 12px; color: #A9A597; margin-top: 2px; }
+  .mitem .s.ok { color: #9CCAA5; } .mitem .s.bad { color: #D98B7E; }
+  .mitem .grow { flex: 1; min-width: 0; }
+  .mitem .bar { background: #3B4651; height: 4px; margin-top: 6px; }
+  .mitem button { font-size: 12px; padding: 5px 10px; }
 </style>
 </head>
 <body>
@@ -149,10 +170,14 @@
     <button id="goBtn" class="ghost">받기</button>
   </div>
   <div class="history" id="history"></div>
+  <div class="conn" id="conn"><span class="dot"></span><span id="connText">PC 앱 연결 확인 중…</span>
+    <button class="ghost" id="connBtn" hidden>앱 켜기</button></div>
 
   <div class="cardWrap" id="cardWrap">
-    <div class="placeholder">YouTube 링크를 넣고 <b>받기</b>를 누르세요.</div>
+    <div class="placeholder">YouTube 링크를 넣고 <b>받기</b>를 누르세요.<br>받은 파일은 PC의 <b>다운로드</b> 폴더에 저장돼요.</div>
   </div>
+
+  <div class="mine" id="mine" hidden><h2>내 다운로드 (PC 앱)</h2><div id="mineList"></div></div>
 
   <div class="foot">
     <a href="https://github.com/HUISUNGAHN/link-copy/releases/latest">PC 앱 받기 (Windows)</a>
@@ -235,31 +260,186 @@ async function fetchTitle(url) {
   return null;
 }
 
-/* ---------- 앱으로 넘기기 ---------- */
-function appLink(url) {
-  const q = new URLSearchParams({ url, type: choice.type });
-  if (choice.type === 'video') q.set('res', choice.res); else q.set('sr', choice.sr);
-  return 'linkshare://download?' + q.toString();
-}
+/* ---------- PC 앱과 직접 연결 (127.0.0.1, 이 PC 안에서만) ---------- */
+const PORTS = [47321, 47322, 47323];
+let base = null;                       // 찾은 앱 주소
+let token = load('ls_token', null);   // 앱이 허용해 준 토큰
+let paired = false;
+
 function optionLabel() {
   return choice.type === 'video' ? `영상 ${choice.res}p` : `음성 ${khz(choice.sr)} kHz`;
 }
 
-function sendToApp(url) {
-  const status = document.getElementById('status');
-  let left = false;
-  const onBlur = () => { left = true; };
-  window.addEventListener('blur', onBlur, { once: true });
-  status.innerHTML = '링크 공유 앱을 여는 중…';
-  location.href = appLink(url);
-  setTimeout(() => {
-    window.removeEventListener('blur', onBlur);
-    status.innerHTML = left
-      ? `앱에서 <b>${esc(optionLabel())}</b>로 골라 두었어요. 앱의 옵션 창에서 <b>다운로드</b>를 누르면 받아요.`
-      : `앱이 열리지 않았나요? PC에 <a href="${RELEASES}" target="_blank" rel="noopener">링크 공유</a>를 설치하고 한 번 실행한 뒤 다시 눌러 주세요.
-         브라우저가 "열기"를 물어보면 허용해 주세요.`;
-  }, 1800);
+async function api(path, opts = {}) {
+  const headers = Object.assign({}, opts.body ? { 'Content-Type': 'application/json' } : {},
+                                token ? { Authorization: 'Bearer ' + token } : {});
+  const r = await fetch(base + path, { method: opts.method || 'GET', headers,
+                                       body: opts.body ? JSON.stringify(opts.body) : undefined });
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401) { paired = false; throw Object.assign(new Error('not_paired'), { code: 'not_paired' }); }
+  return d;
 }
+
+async function findApp() {
+  for (const port of PORTS) {
+    const url = `http://127.0.0.1:${port}`;
+    try {
+      const ctl = new AbortController();
+      const t = setTimeout(() => ctl.abort(), 1200);
+      const r = await fetch(url + '/api/hello', { signal: ctl.signal,
+        headers: token ? { Authorization: 'Bearer ' + token } : {} });
+      clearTimeout(t);
+      const d = await r.json();
+      if (d && d.app) { base = url; paired = !!d.paired; return true; }
+    } catch (e) {}
+  }
+  base = null; paired = false;
+  return false;
+}
+
+function setConn(state, text) {
+  const el = document.getElementById('conn');
+  el.className = 'conn ' + state;
+  document.getElementById('connText').innerHTML = text;
+  document.getElementById('connBtn').hidden = state !== 'off';
+}
+
+async function refreshConn() {
+  if (await findApp()) {
+    setConn('on', paired ? 'PC 앱에 연결됐어요' : 'PC 앱이 켜져 있어요 · 처음 받을 때 앱에서 <b>허용</b>을 눌러 주세요');
+    if (paired) startPolling();
+  } else {
+    setConn('off', `PC 앱이 꺼져 있어요 · <a href="${RELEASES}" target="_blank" rel="noopener" style="color:#D9C9A8">앱 받기</a>`);
+    document.getElementById('mine').hidden = true;
+  }
+}
+
+/* 앱이 꺼져 있으면 linkshare://open으로 켜고(트레이로 조용히) 최대 15초 기다린다 */
+async function ensureApp(status) {
+  if (base || await findApp()) return true;
+  status.innerHTML = 'PC 앱을 켜는 중… 브라우저가 "열기"를 물어보면 허용해 주세요.';
+  location.href = 'linkshare://open';
+  for (let i = 0; i < 15; i++) {
+    await new Promise(r => setTimeout(r, 1000));
+    if (await findApp()) return true;
+  }
+  status.innerHTML = `PC 앱을 찾지 못했어요. <a href="${RELEASES}" target="_blank" rel="noopener">링크 공유 앱</a>을 설치하고 한 번 실행한 뒤 다시 눌러 주세요.`;
+  setConn('off', 'PC 앱이 꺼져 있어요');
+  return false;
+}
+
+async function ensurePaired(status) {
+  if (paired) return true;
+  status.innerHTML = 'PC 앱에 뜬 <b>"웹 페이지 연결"</b> 창에서 <b>허용</b>을 눌러 주세요.';
+  try {
+    const d = await api('/api/pair', { method: 'POST' });
+    if (d.token) { token = d.token; save('ls_token', token); paired = true; setConn('on', 'PC 앱에 연결됐어요'); return true; }
+    status.innerHTML = d.error === 'denied'
+      ? '앱에서 연결을 거절했어요. 앱을 다시 켠 뒤 시도하면 다시 물어봐요.'
+      : '앱이 응답하지 않았어요. 다시 눌러 주세요.';
+  } catch (e) {
+    status.innerHTML = '앱과 연결하지 못했어요. 다시 눌러 주세요.';
+  }
+  return false;
+}
+
+let watching = null;   // 이 카드에서 요청한 항목 id
+async function download(info) {
+  const status = document.getElementById('status');
+  const getBtn = document.getElementById('getBtn');
+  getBtn.disabled = true;
+  try {
+    if (!(await ensureApp(status))) return;
+    if (!(await ensurePaired(status))) return;
+    const body = { url: info.url, type: choice.type, title: info.title || '' };
+    if (choice.type === 'video') body.res = choice.res; else body.sr = choice.sr;
+    let d;
+    try { d = await api('/api/download', { method: 'POST', body }); }
+    catch (e) {
+      if (e.code === 'not_paired' && await ensurePaired(status)) d = await api('/api/download', { method: 'POST', body });
+      else throw e;
+    }
+    if (!d.id) { status.innerHTML = '받기를 시작하지 못했어요. 링크를 확인해 주세요.'; return; }
+    watching = d.id;
+    status.innerHTML = `<b>${esc(optionLabel())}</b>로 받기 시작했어요.<div class="bar"><i id="cardBar"></i></div>`;
+    startPolling();
+  } catch (e) {
+    status.innerHTML = '앱과 연결이 끊겼어요. 다시 눌러 주세요.';
+    base = null;
+  } finally {
+    getBtn.disabled = false;
+  }
+}
+
+const STATUS = {
+  QUEUED: '대기 중', RUNNING: '받는 중', COMPLETED: '완료 · 다운로드 폴더에 저장됨', FAILED: '실패',
+  WAITING_NETWORK: 'Wi-Fi 연결 대기 중', COOLDOWN: '잠시 후 이어서 받아요',
+};
+
+let pollTimer = null;
+function startPolling() { if (!pollTimer) { poll(); pollTimer = setInterval(poll, 1200); } }
+async function poll() {
+  if (!base || !paired) return;
+  let d;
+  try { d = await api('/api/items?limit=8'); } catch (e) {
+    clearInterval(pollTimer); pollTimer = null;
+    if (e.code !== 'not_paired') refreshConn();
+    return;
+  }
+  const items = d.items || [];
+  renderMine(items);
+  const mine = items.find(x => x.id === watching);
+  const status = document.getElementById('status');
+  if (mine && status) {
+    if (mine.status === 'COMPLETED') {
+      status.innerHTML = `다 받았어요 · <b>다운로드</b> 폴더에 <b>${esc(mine.file_name || mine.title)}</b>로 저장했어요.`;
+      watching = null;
+    } else if (mine.status === 'FAILED') {
+      status.innerHTML = `받지 못했어요 · ${esc(mine.error)} <button class="sub" style="padding:4px 10px" data-retry="${mine.id}">다시 시도</button>`;
+      watching = null;
+    } else {
+      const pct = mine.status === 'RUNNING' ? mine.progress : 0;
+      status.innerHTML = `${esc(STATUS[mine.status] || mine.status)}${mine.status === 'RUNNING' ? ` · ${Math.floor(pct)}%` : ''}
+        <div class="bar"><i style="width:${pct}%"></i></div>`;
+    }
+  }
+  const active = items.some(x => ['QUEUED', 'RUNNING', 'WAITING_NETWORK', 'COOLDOWN'].includes(x.status));
+  if (!active && !watching) { clearInterval(pollTimer); pollTimer = null; }
+}
+
+function renderMine(items) {
+  const box = document.getElementById('mine');
+  box.hidden = !items.length;
+  document.getElementById('mineList').innerHTML = items.map(x => {
+    const cls = x.status === 'COMPLETED' ? 'ok' : x.status === 'FAILED' ? 'bad' : '';
+    const label = x.status === 'RUNNING' ? `받는 중 · ${Math.floor(x.progress)}%` :
+                  x.status === 'FAILED' ? `실패 · ${x.error}` : (STATUS[x.status] || x.status);
+    return `<div class="mitem">
+      ${x.thumbnail ? `<img src="${esc(x.thumbnail)}" alt="" loading="lazy">` : '<img alt="">'}
+      <div class="grow"><div class="t">${esc(x.title || x.url)}</div>
+        <div class="s ${cls}">${esc(x.format)} · ${esc(label)}</div>
+        ${x.status === 'RUNNING' ? `<div class="bar"><i style="width:${x.progress}%"></i></div>` : ''}</div>
+      ${x.status === 'FAILED' ? `<button class="ghost" data-retry="${x.id}">다시 시도</button>` : ''}
+      ${['QUEUED', 'RUNNING'].includes(x.status) ? `<button class="ghost" data-cancel="${x.id}">취소</button>` : ''}
+    </div>`;
+  }).join('');
+}
+
+document.addEventListener('click', async e => {
+  const r = e.target.closest('[data-retry]'), c = e.target.closest('[data-cancel]');
+  if (!r && !c) return;
+  try {
+    if (r) { await api('/api/retry', { method: 'POST', body: { id: Number(r.dataset.retry) } }); watching = Number(r.dataset.retry); }
+    if (c) await api('/api/cancel', { method: 'POST', body: { id: Number(c.dataset.cancel) } });
+  } catch (err) {}
+  startPolling();
+});
+document.getElementById('connBtn').addEventListener('click', async () => {
+  location.href = 'linkshare://open';
+  for (let i = 0; i < 10; i++) { await new Promise(r => setTimeout(r, 1000)); if (await findApp()) break; }
+  refreshConn();
+});
+window.addEventListener('focus', () => { if (!base) refreshConn(); });
 
 /* ---------- 카드 ---------- */
 function optionsHtml() {
@@ -312,7 +492,7 @@ function renderCard(info) {
     if (choice.type === 'video') choice.res = v; else choice.sr = v;
     save('ls_choice', choice); renderCard(info);
   }));
-  document.getElementById('getBtn').addEventListener('click', () => sendToApp(info.url));
+  document.getElementById('getBtn').addEventListener('click', () => download(info));
 }
 
 /* ---------- 보기 ---------- */
@@ -358,6 +538,7 @@ pasteBtn.addEventListener('click', pasteFromClipboard);
 input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) show(); });
 input.addEventListener('paste', () => setTimeout(show, 0));
 renderHistory();
+refreshConn();
 
 const initial = new URLSearchParams(location.search).get('url');
 if (initial) { input.value = initial; show(); }

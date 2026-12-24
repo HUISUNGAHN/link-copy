@@ -10,7 +10,7 @@ from PySide6.QtGui import QAction, QGuiApplication, QIcon
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
-from . import db, engine, net, paths, system, urls
+from . import db, engine, net, paths, system, urls, webapi
 from .manager import DownloadManager
 from .settings import Settings
 from .ui import icons, theme
@@ -29,6 +29,8 @@ def parse_args(argv: list[str]) -> tuple[str | None, bool, dict]:
         elif a.lower().startswith(system.PROTOCOL + ":"):
             link = system.parse_protocol(a) or link
             preset = system.parse_preset(a) or preset
+            if not link:
+                minimized = True  # linkshare://open: 웹 페이지가 앱을 켤 때는 트레이로 조용히
         elif a.startswith("http"):
             link = urls.extract_url(a) or link
     return link, minimized, preset
@@ -98,6 +100,16 @@ class Controller(QObject):
         self._tip_timer.timeout.connect(self._update_tray_tip)
 
         system.register_protocol()
+
+        # 웹 페이지 연결 (HTML이 이 앱에 받기를 요청)
+        self.web_bridge = webapi.WebBridge(self.manager, self.settings, self)
+        self.web_bridge.pairRequested.connect(self._ask_pair)
+        self.web_bridge.started.connect(self._on_web_started)
+        self.web = webapi.WebServer(self.web_bridge)
+        if self.settings["web_enabled"]:
+            self.web.start()
+        self.window.settings_page.webToggled.connect(self._set_web)
+        self.window.settings_page.webRevoked.connect(self.web_bridge.revoke_all)
         self.engine.load_version()
         if not minimized or not self.tray_ok:
             self.show_window()
@@ -263,6 +275,38 @@ class Controller(QObject):
             tip = "링크 공유"
         self.tray.setToolTip(tip)
 
+    # ---- 웹 페이지 연결 ----
+
+    def _set_web(self, on: bool) -> None:
+        self.settings.set("web_enabled", on)
+        if on:
+            if not self.web.start():
+                self.window.toast("연결 창구를 열지 못했어요 (포트 47321~47323 사용 중)")
+        else:
+            self.web.stop()
+
+    def _ask_pair(self, origin: str, answer) -> None:
+        """처음 연결하는 웹 페이지는 사용자가 허용해야 한다"""
+        self.show_window()
+        shown = "이 PC의 HTML 파일" if origin in ("null", "file://") else origin
+        box = QMessageBox(self.window)
+        box.setWindowTitle("웹 페이지 연결")
+        box.setText("웹 페이지가 링크 공유에 연결하려고 해요")
+        box.setInformativeText(f"{shown}\n\n허용하면 이 페이지에서 받기를 요청하고 진행 상황을 볼 수 있어요. "
+                               "모르는 페이지라면 거절하세요. 설정에서 언제든 해제할 수 있어요.")
+        yes = box.addButton("허용", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton("거절", QMessageBox.ButtonRole.RejectRole)
+        box.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
+        box.exec()
+        answer(box.clickedButton() is yes)
+
+    def _on_web_started(self, item_id: int) -> None:
+        item = self.db.get(item_id)
+        if self.window.isVisible():
+            self.window.toast("웹 페이지에서 받기를 시작했어요")
+        elif item:
+            self._notify("웹 페이지에서 받기 시작", item.title or urls.short_display(item.url), "show")
+
     # ---- 단축키 ----
 
     def _set_hotkey(self, on: bool, quiet: bool = False) -> None:
@@ -290,6 +334,7 @@ class Controller(QObject):
             if box.clickedButton() is not yes:
                 return
         self.manager.shutdown()
+        self.web.stop()
         self.hotkey.unregister()
         self.tray.hide()
         self.server.close()

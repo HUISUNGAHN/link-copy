@@ -78,6 +78,8 @@ class SettingsPage(QWidget):
     hotkeyToggled = Signal(bool)
     message = Signal(str)
     networkChanged = Signal()
+    webToggled = Signal(bool)
+    webRevoked = Signal()
 
     def __init__(self, settings, eng, parent=None):
         super().__init__(parent)
@@ -154,6 +156,18 @@ class SettingsPage(QWidget):
         hk = _Row(f"단축키 {system.Hotkey.LABEL}", "어느 창에서든 복사한 링크로 옵션 창 열기", self.hotkey_toggle)
         col.addWidget(_section("YouTube에서 바로 받기", [bm, clip, hk]))
 
+        # 웹 페이지 연결
+        self.web_toggle = Toggle(bool(settings["web_enabled"]))
+        self.web_toggle.toggled.connect(self.webToggled.emit)
+        web = _Row("웹 페이지에서 받기", "링크 공유 HTML 페이지가 이 앱에 받기를 요청할 수 있어요 (이 PC 안에서만, "
+                   "처음 연결할 때 허용 창이 떠요)", self.web_toggle)
+        revoke = QPushButton("모두 해제")
+        revoke.setProperty("kind", "small")
+        revoke.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.web_count = _Row("연결을 허용한 페이지", "", revoke)
+        revoke.clicked.connect(self._revoke_web)
+        col.addWidget(_section("웹 페이지 연결", [web, self.web_count]))
+
         # 창·시작
         self.tray_toggle = Toggle(bool(settings["close_to_tray"]))
         self.tray_toggle.toggled.connect(lambda v: settings.set("close_to_tray", v))
@@ -188,6 +202,16 @@ class SettingsPage(QWidget):
     def showEvent(self, e):
         super().showEvent(e)
         self.engine.load_version()
+        self._update_web_count()
+
+    def _update_web_count(self):
+        n = len(self.settings["web_tokens"] or {})
+        self.web_count.set_sub(f"{n}곳" if n else "없음")
+
+    def _revoke_web(self):
+        self.webRevoked.emit()
+        self._update_web_count()
+        self.message.emit("웹 페이지 연결을 모두 해제했어요. 다시 연결하면 허용 창이 떠요")
 
     # ---- 동작 ----
 

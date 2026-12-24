@@ -6,7 +6,6 @@ import sys
 from pathlib import Path
 
 APP_NAME = "LinkShare"
-SAVE_FOLDER = "링크 공유"   # 동영상\링크 공유, 음악\링크 공유
 IS_WINDOWS = sys.platform == "win32"
 EXE = ".exe" if IS_WINDOWS else ""
 
@@ -58,7 +57,7 @@ def asset(name: str) -> Path:
 
 
 def _known_folder(kind: str) -> Path:
-    """Windows의 '동영상'·'음악' 폴더 (OneDrive로 옮겨진 경우 포함)"""
+    """Windows의 '동영상'·'음악'·'다운로드' 폴더 (OneDrive로 옮겨진 경우 포함)"""
     if IS_WINDOWS:
         try:
             import ctypes
@@ -68,6 +67,7 @@ def _known_folder(kind: str) -> Path:
             guids = {
                 "videos": "{18989B1D-99B5-455B-841C-AB7C74E4DDFC}",
                 "music": "{4BD8D571-6D19-48D3-BE97-422220080E43}",
+                "downloads": "{374DE290-123F-4565-9164-39C4925E467B}",
             }
 
             class GUID(ctypes.Structure):
@@ -83,12 +83,18 @@ def _known_folder(kind: str) -> Path:
                 return path
         except Exception:
             pass
-    return Path.home() / ("Videos" if kind == "videos" else "Music")
+    return Path.home() / {"videos": "Videos", "music": "Music", "downloads": "Downloads"}[kind]
+
+
+def downloads_dir() -> Path:
+    """Windows의 '다운로드' 폴더 (위치를 옮겼어도 따라감)"""
+    return _known_folder("downloads")
 
 
 def default_video_dir() -> Path:
-    return _known_folder("videos") / SAVE_FOLDER
+    """기본 저장 위치: 다운로드 폴더"""
+    return downloads_dir()
 
 
 def default_audio_dir() -> Path:
-    return _known_folder("music") / SAVE_FOLDER
+    return downloads_dir()

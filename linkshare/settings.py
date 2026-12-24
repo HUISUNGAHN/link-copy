@@ -11,8 +11,8 @@ NETWORK_WIFI_ONLY = "WIFI_ONLY"
 
 DEFAULTS = {
     "network_mode": NETWORK_ALL,
-    "video_dir": "",            # 비어 있으면 기본 폴더 (동영상\링크 공유)
-    "audio_dir": "",            # 비어 있으면 기본 폴더 (음악\링크 공유)
+    "video_dir": "",            # 비어 있으면 기본 폴더 (다운로드)
+    "audio_dir": "",            # 비어 있으면 기본 폴더 (다운로드)
     "remember_options": True,
     "last_media_type": options.VIDEO,
     "last_resolution": options.DEFAULT_RESOLUTION,
@@ -24,6 +24,8 @@ DEFAULTS = {
     "tray_hint_shown": False,
     "last_clipboard_link": "",  # 같은 링크는 한 번만 제안
     "last_engine_update": 0.0,  # yt-dlp 자동 업데이트 시각 (epoch s)
+    "web_enabled": True,        # 웹 페이지 연결 (127.0.0.1에서만)
+    "web_tokens": {},           # 허용한 웹 페이지(origin) → 토큰
 }
 
 
