@@ -1,0 +1,8 @@
+# 빌드 때 받는 실행 파일 (yt-dlp, ffmpeg, deno) — 저장소에 넣지 않음
+bin/
+dist/
+build/pyi/
+build/*.log
+.venv*/
+__pycache__/
+*.spec
