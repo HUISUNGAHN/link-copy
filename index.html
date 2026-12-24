@@ -146,18 +146,16 @@
   <div class="inputRow">
     <input id="linkInput" type="url" inputmode="url" placeholder="YouTube 링크 (예: https://youtu.be/…)" autocomplete="off" />
     <button id="pasteBtn" class="ghost" title="클립보드에서 붙여넣기">붙여넣기</button>
-    <button id="goBtn" class="ghost">보기</button>
+    <button id="goBtn" class="ghost">받기</button>
   </div>
   <div class="history" id="history"></div>
 
   <div class="cardWrap" id="cardWrap">
-    <div class="placeholder">YouTube 링크를 넣으면 영상 카드가 나타나요.<br>화질이나 음질을 고르고 <b>받기</b>를 누르면<br>PC의 <b>링크 공유</b> 앱이 그 영상을 받아요.</div>
+    <div class="placeholder">YouTube 링크를 넣고 <b>받기</b>를 누르세요.</div>
   </div>
 
   <div class="foot">
-    PC 앱이 없나요? <a href="https://github.com/HUISUNGAHN/link-copy/releases/latest">링크 공유 받기 (Windows)</a><br>
-    YouTube에서 바로: <a class="bm" id="bookmarklet" href="#" title="북마크바로 끌어다 놓으세요">링크 공유로 보기</a> 를 북마크바로 끌어다 놓기<br>
-    개인 용도로만 쓰세요. 저작권과 YouTube 약관은 사용자가 지켜야 해요.
+    <a href="https://github.com/HUISUNGAHN/link-copy/releases/latest">PC 앱 받기 (Windows)</a>
   </div>
 
 <script>
@@ -301,14 +299,8 @@ function renderCard(info) {
       <div class="row">
         <div class="actions">
           <button class="go" id="getBtn">${esc(optionLabel())} 받기</button>
-          <button class="sub" id="shareBtn" title="이 카드를 여는 주소를 복사해요">링크 게시</button>
         </div>
         <p class="status" id="status"></p>
-      </div>
-      <div class="row">
-        <p class="label">참고</p>
-        <p class="note">받기를 누르면 PC의 <b>링크 공유</b> 앱이 열리고, 받은 파일은 동영상·음악 폴더의 "링크 공유"에 저장돼요.
-        앱이 없으면 <a href="${RELEASES}" target="_blank" rel="noopener">여기서 받으세요</a> (Windows).</p>
       </div>
     </div>`;
 
@@ -321,22 +313,6 @@ function renderCard(info) {
     save('ls_choice', choice); renderCard(info);
   }));
   document.getElementById('getBtn').addEventListener('click', () => sendToApp(info.url));
-  document.getElementById('shareBtn').addEventListener('click', () => sharePage(info));
-}
-
-async function sharePage(info) {
-  const link = location.origin + location.pathname + '?url=' + encodeURIComponent(info.url);
-  const status = document.getElementById('status');
-  try {
-    if (navigator.share && /Android|iPhone|iPad/i.test(navigator.userAgent)) {
-      await navigator.share({ title: info.title || '링크 공유', url: link });
-      return;
-    }
-    await navigator.clipboard.writeText(link);
-    status.innerHTML = '이 카드의 주소를 복사했어요. 원하는 곳에 붙여넣어 게시하세요.';
-  } catch (e) {
-    status.innerHTML = `주소: <a href="${esc(link)}">${esc(link)}</a>`;
-  }
 }
 
 /* ---------- 보기 ---------- */
@@ -376,14 +352,6 @@ async function pasteFromClipboard() {
     wrap.innerHTML = '<div class="placeholder">입력칸을 누르고 Ctrl+V(휴대폰은 길게 눌러 붙여넣기) 해 주세요.</div>';
   }
 }
-
-/* YouTube 화면에서 누르면 지금 보는 영상으로 이 페이지를 여는 북마크 */
-document.getElementById('bookmarklet').href =
-  "javascript:location.href='" + location.origin + location.pathname + "?url='+encodeURIComponent(location.href)";
-document.getElementById('bookmarklet').addEventListener('click', e => {
-  e.preventDefault();
-  alert('클릭하지 말고 북마크바로 끌어다 놓으세요. YouTube 영상 화면에서 그 북마크를 누르면 이 카드가 열려요.');
-});
 
 btn.addEventListener('click', show);
 pasteBtn.addEventListener('click', pasteFromClipboard);
